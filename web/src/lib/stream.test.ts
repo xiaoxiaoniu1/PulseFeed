@@ -75,3 +75,35 @@ test('listen comes back after a break, with Last-Event-ID', async () => {
   expect(statuses).toEqual(['live', 'away', 'away', 'live', 'away'])
   expect(sent.slice(0, 3)).toEqual([undefined, '41', '41'])
 })
+
+test('reconnect discards partial frames and acknowledges only handled events', async () => {
+  vi.useFakeTimers()
+  const answers = [
+    stream('id: 3\ndata: {}\n\nid: 4\ndata: {"n'),
+    stream(': connected\n\nid: 4\ndata: {"n":4}\n\nid: 5\ndata: invalid\n\n'),
+    stream('id: 5\ndata: {"n":5}\n\n'),
+  ]
+  const sent: (string | undefined)[] = []
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    sent.push((init.headers as Record<string, string>)['Last-Event-ID'])
+    return answers.shift() ?? stream()
+  })
+  const delivered: string[] = []
+  const stop = new AbortController()
+  const listening = listen(
+    't',
+    (event) => {
+      JSON.parse(event.data)
+      delivered.push(event.id)
+      if (event.id === '5') stop.abort()
+    },
+    () => {},
+    stop.signal,
+  )
+  await vi.advanceTimersByTimeAsync(3000)
+  stop.abort()
+  await vi.advanceTimersByTimeAsync(2000)
+  await listening
+  expect(sent).toEqual([undefined, '3', '4'])
+  expect(delivered).toEqual(['3', '4', '5'])
+})

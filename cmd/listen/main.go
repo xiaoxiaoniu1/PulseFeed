@@ -36,10 +36,15 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: listen [-count] [-nap 60s] [-url base] <user id>...")
 		os.Exit(2)
 	}
+	request, err := http.NewRequest("GET", *base+"/live", nil)
+	if err != nil || request.URL.Hostname() == "" || (request.URL.Scheme != "http" && request.URL.Scheme != "https") {
+		fmt.Fprintln(os.Stderr, "listen: -url needs an HTTP or HTTPS address")
+		os.Exit(2)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	for _, user := range flag.Args() {
-		go stream(user)
+		go stream(user, request.WithContext(ctx))
 		time.Sleep(time.Millisecond) // a crowd that arrives over a second or two, not in one instant
 	}
 	if !*count {
@@ -70,10 +75,10 @@ func main() {
 }
 
 // stream keeps one user's stream open: when it ends, it waits a second and connects again.
-func stream(user string) {
+func stream(user string, request *http.Request) {
 	lastID := ""
 	for {
-		req, _ := http.NewRequest("GET", *base+"/live", nil)
+		req := request.Clone(request.Context())
 		req.Header.Set("Authorization", "Bearer seed-token-"+user)
 		if lastID != "" {
 			req.Header.Set("Last-Event-ID", lastID)

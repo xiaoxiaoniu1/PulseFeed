@@ -51,7 +51,7 @@ export function Home() {
         empty={
           <Notice title="Your feed is quiet">
             Follow a few people and their posts land here.
-            <div className="mt-6 text-left">
+            <div className="mt-6 text-left lg:hidden">
               <Suggestions />
             </div>
           </Notice>

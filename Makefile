@@ -177,7 +177,7 @@ RATES ?= 1000 1500 2000 2500 3000 3500
 REST ?= 30
 ramp:
 	@for r in $(RATES); do \
-		docker compose run --rm -T -e BASE_URL -e RATE=$$r k6 run -q /load/mix.js 2> /dev/null; \
+		docker compose run --rm -T -e BASE_URL -e RATE=$$r k6 run -q /load/mix.js || exit $$?; \
 		sleep $(REST); \
 	done
 

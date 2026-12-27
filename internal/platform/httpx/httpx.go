@@ -3,6 +3,7 @@ package httpx
 
 import (
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 )
@@ -27,5 +28,9 @@ func ServerError(w http.ResponseWriter, r *http.Request, err error) {
 
 // Decode reads a JSON body of at most 1 MB into v.
 func Decode(w http.ResponseWriter, r *http.Request, v any) error {
-	return json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(v)
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(body, v)
 }

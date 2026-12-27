@@ -16,10 +16,8 @@ export function Suggestions() {
   })
   if (!data?.length) return null
   return (
-    <section aria-labelledby="suggest">
-      <h2 id="suggest" className="text-sm font-semibold">
-        Who to follow
-      </h2>
+    <section aria-label="Who to follow">
+      <h2 className="text-sm font-semibold">Who to follow</h2>
       <ul className="mt-3 space-y-3">
         {data.map((s) => (
           <li key={s.handle} className="flex items-center gap-3">

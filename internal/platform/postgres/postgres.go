@@ -34,13 +34,21 @@ func Connect(ctx context.Context, url string, conns int) (*pgxpool.Pool, error) 
 	return pool, nil
 }
 
+func migrationURL(url string) string {
+	scheme, address, ok := strings.Cut(url, "://")
+	if ok && (scheme == "postgres" || scheme == "postgresql") {
+		return "pgx5://" + address
+	}
+	return url
+}
+
 // Migrate applies the migrations that haven't run yet.
 func Migrate(url string) error {
 	src, err := iofs.New(db.Migrations, "migrations")
 	if err != nil {
 		return err
 	}
-	target := strings.Replace(url, "postgres://", "pgx5://", 1)
+	target := migrationURL(url)
 	m, err := migrate.NewWithSourceInstance("iofs", src, target)
 	if err != nil {
 		return err

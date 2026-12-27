@@ -36,10 +36,6 @@ export async function listen(
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`,
   }
-  const parse = parser((e) => {
-    if (e.id) headers['Last-Event-ID'] = e.id
-    onEvent(e)
-  })
   let wait = 1000
   while (!signal.aborted) {
     try {
@@ -49,12 +45,21 @@ export async function listen(
       if (res.ok && res.body) {
         onStatus('live')
         wait = 1000
+        // A new connection replays complete events. Drop the old partial frame.
+        const parse = parser((e) => {
+          onEvent(e)
+          if (e.id) headers['Last-Event-ID'] = e.id
+        })
         const text = res.body.pipeThrough(new TextDecoderStream())
         const reader = text.getReader()
-        for (;;) {
-          const { done, value } = await reader.read()
-          if (done) break
-          parse(value)
+        try {
+          for (;;) {
+            const { done, value } = await reader.read()
+            if (done) break
+            parse(value)
+          }
+        } finally {
+          await reader.cancel()
         }
       }
     } catch {

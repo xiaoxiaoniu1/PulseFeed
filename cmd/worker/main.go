@@ -100,9 +100,10 @@ func run(private string) error {
 	background.Go(func() { likes.FoldEvery(ctx, pool, time.Second) })
 	background.Go(func() { prune(ctx, pool) })
 	hl := health.New(pool.Ping)
+	var serveErr error
 	background.Go(func() {
 		if err := metrics.Serve(ctx, private, reg, hl.Routes); err != nil {
-			slog.Error("the private port is closed", "error", err)
+			serveErr = fmt.Errorf("private port: %w", err)
 			stop()
 		}
 	})
@@ -111,7 +112,7 @@ func run(private string) error {
 	slog.Info("shutting down")
 	stop()
 	background.Wait()
-	return nil
+	return serveErr
 }
 
 func prune(ctx context.Context, pool *pgxpool.Pool) {
