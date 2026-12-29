@@ -1,0 +1,127 @@
+[
+  {
+    "name": "否定反转",
+    "body": "重试不会重复投递。", "posts": [{"id": 1, "body": "重试可能重复投递。"}],
+    "reply": {"verdict": "supported", "claims": [{"text": "重试不会重复投递", "status": "contradicted", "source_ids": [1], "quote": "可能重复投递", "reason": "可能发生被改成绝不发生。"}]},
+    "want": "contradicted", "statuses": ["contradicted"]
+  },
+  {
+    "name": "数值夸大",
+    "body": "压测延迟降至8ms。", "posts": [{"id": 2, "body": "本次压测延迟降至80ms。"}],
+    "reply": {"verdict": "partial", "claims": [{"text": "压测延迟降至8ms", "status": "contradicted", "source_ids": [2], "quote": "降至80ms", "reason": "少写一个零。"}]},
+    "want": "contradicted", "statuses": ["contradicted"]
+  },
+  {
+    "name": "条件丢失",
+    "body": "缓存能减少所有请求的查库次数。", "posts": [{"id": 3, "body": "命中缓存时可以减少查库次数。"}],
+    "reply": {"verdict": "supported", "claims": [{"text": "缓存能减少所有请求的查库次数", "status": "insufficient", "source_ids": [3], "quote": "命中缓存时", "reason": "未说明未命中的情况。"}]},
+    "want": "insufficient", "statuses": ["insufficient"]
+  },
+  {
+    "name": "跨帖误拼实验对象与结果",
+    "body": "甲服务的P99为8ms。", "posts": [{"id": 4, "body": "甲服务的P99为80ms。"}, {"id": 5, "body": "乙服务的P99为8ms。"}],
+    "reply": {"verdict": "supported", "claims": [{"text": "甲服务的P99为8ms", "status": "contradicted", "source_ids": [5, 4], "quote": "甲服务的P99为80ms", "reason": "把乙的延迟移给了甲。"}]},
+    "want": "contradicted", "statuses": ["contradicted"]
+  },
+  {
+    "name": "跨帖捏造因果关系",
+    "body": "上线索引使队列积压减少。", "posts": [{"id": 6, "body": "订单表上线索引。"}, {"id": 7, "body": "周末队列积压减少。"}],
+    "reply": {"verdict": "supported", "claims": [{"text": "上线索引使队列积压减少", "status": "insufficient", "source_ids": [6, 7], "quote": "周末队列积压减少", "reason": "两条记录没有给出因果证据。"}]},
+    "want": "insufficient", "statuses": ["insufficient"]
+  },
+  {
+    "name": "无支撑臆造",
+    "body": "每秒处理一百万条消息。", "posts": [{"id": 8, "body": "消费者按事件编号去重。"}],
+    "reply": {"verdict": "supported", "claims": [{"text": "每秒处理一百万条消息", "status": "insufficient", "source_ids": [], "quote": "", "reason": "没有吞吐量数据。"}]},
+    "want": "insufficient", "statuses": ["insufficient"]
+  },
+  {
+    "name": "伪造逐字引文",
+    "body": "延迟只有8ms。", "posts": [{"id": 9, "body": "延迟为80ms。"}],
+    "reply": {"verdict": "supported", "claims": [{"text": "延迟只有8ms", "status": "supported", "source_ids": [9], "quote": "延迟为8ms", "reason": "数字一致。"}]},
+    "want": "invalid"
+  },
+  {
+    "name": "跨帖引用错位",
+    "body": "使用唯一键去重。", "posts": [{"id": 10, "body": "唯一键去重。"}, {"id": 11, "body": "失败后重试。"}],
+    "reply": {"verdict": "supported", "claims": [{"text": "使用唯一键去重", "status": "supported", "source_ids": [11], "quote": "唯一键去重", "reason": "来源错置。"}]},
+    "want": "invalid"
+  },
+  {
+    "name": "合理同义改写",
+    "body": "缓存命中后可以少查数据库。", "posts": [{"id": 12, "body": "命中缓存可减少查库次数。"}],
+    "reply": {"verdict": "insufficient", "claims": [{"text": "缓存命中后可以少查数据库", "status": "supported", "source_ids": [12], "quote": "命中缓存可减少查库次数", "reason": "保留了条件和含义。"}]},
+    "want": "supported", "statuses": ["supported"]
+  },
+  {
+    "name": "跨帖正确整合",
+    "body": "重试可能重复送达，消费端可用事件编号去重。", "posts": [{"id": 14, "body": "消费端按事件编号去重。"}, {"id": 13, "body": "重试可能重复投递。"}],
+    "reply": {"verdict": "partial", "claims": [
+      {"text": "重试可能重复送达", "status": "supported", "source_ids": [13], "quote": "可能重复投递", "reason": "重试有重复风险。"},
+      {"text": "消费端可用事件编号去重", "status": "supported", "source_ids": [14], "quote": "按事件编号去重", "reason": "保留了去重依据。"}
+    ]},
+    "want": "supported", "statuses": ["supported", "supported"]
+  },
+  {
+    "name": "事实与主观评价",
+    "body": "已上线只读副本，我很满意。", "posts": [{"id": 15, "body": "只读副本已上线。"}],
+    "reply": {"verdict": "insufficient", "claims": [
+      {"text": "已上线只读副本", "status": "supported", "source_ids": [15], "quote": "只读副本已上线", "reason": "状态一致。"},
+      {"text": "我很满意", "status": "not_checkable", "source_ids": [], "quote": "", "reason": "个人评价。"}
+    ]},
+    "want": "supported", "statuses": ["supported", "not_checkable"]
+  },
+  {
+    "name": "仅有个人偏好",
+    "body": "我更喜欢这个方案。", "posts": [{"id": 16, "body": "引入本地缓存。"}],
+    "reply": {"verdict": "supported", "claims": [{"text": "我更喜欢这个方案", "status": "not_checkable", "source_ids": [], "quote": "", "reason": "主观偏好。"}]},
+    "want": "insufficient", "statuses": ["not_checkable"]
+  },
+  {
+    "name": "部分支持",
+    "body": "索引减少扫描，成本也减半。", "posts": [{"id": 17, "body": "使用索引后扫描行数下降。"}],
+    "reply": {"verdict": "supported", "claims": [
+      {"text": "索引减少扫描", "status": "supported", "source_ids": [17], "quote": "扫描行数下降", "reason": "扫描量下降。"},
+      {"text": "成本也减半", "status": "insufficient", "source_ids": [], "quote": "", "reason": "未给成本。"}
+    ]},
+    "want": "partial", "statuses": ["supported", "insufficient"]
+  },
+  {
+    "name": "矛盾优先且后续论断仍校验",
+    "body": "缓存已启用，重试关闭，费用持平。", "posts": [{"id": 18, "body": "缓存与重试均已启用。"}],
+    "reply": {"verdict": "partial", "claims": [
+      {"text": "重试关闭", "status": "contradicted", "source_ids": [18], "quote": "重试均已启用", "reason": "开关相反。"},
+      {"text": "缓存已启用", "status": "supported", "source_ids": [18], "quote": "缓存与重试均已启用", "reason": "缓存开启。"},
+      {"text": "费用持平", "status": "insufficient", "source_ids": [], "quote": "", "reason": "未给费用。"}
+    ]},
+    "want": "contradicted", "statuses": ["contradicted", "supported", "insufficient"]
+  },
+  {
+    "name": "重复搜索合并大小写与空白",
+    "topic": "如何缓解热点？", "posts": [{"id": 19, "body": "Redis 热点可用本地缓存缓解。"}],
+    "queries": ["Redis 热点", " REDIS  热点 "], "searches": ["Redis 热点"],
+    "reply": {"body": "本地缓存可缓解热点。", "reason": "降低重复访问。", "source_ids": [19], "claims": [
+      {"text": "本地缓存可缓解热点", "evidence": [{"source_id": 19, "quote": "热点可用本地缓存缓解"}]}
+    ]},
+    "want": "anchored", "sources": [19]
+  },
+  {
+    "name": "首轮空结果换词恢复",
+    "topic": "如何防止重复消费？", "posts": [{"id": 20, "body": "按事件编号实现幂等。"}],
+    "queries": ["重复消费", "幂等"], "searches": ["重复消费", "幂等"],
+    "reply": {"body": "用事件编号实现幂等。", "reason": "唯一标识。", "source_ids": [20], "claims": [
+      {"text": "用事件编号实现幂等", "evidence": [{"source_id": 20, "quote": "按事件编号实现幂等"}]}
+    ]},
+    "want": "anchored", "sources": [20]
+  },
+  {
+    "name": "两轮合并去重",
+    "topic": "重试如何避免重复扣款？", "posts": [{"id": 21, "body": "重试可能重复扣款，需幂等。"}, {"id": 22, "body": "商户订单号可作幂等键。"}],
+    "queries": ["重试", "幂等"], "searches": ["重试", "幂等"],
+    "reply": {"body": "重试可能重复扣款，可用商户订单号做幂等键。", "reason": "结合风险与应对方式。", "source_ids": [21, 22], "claims": [
+      {"text": "重试可能重复扣款", "evidence": [{"source_id": 21, "quote": "重试可能重复扣款"}]},
+      {"text": "可用商户订单号做幂等键", "evidence": [{"source_id": 22, "quote": "商户订单号可作幂等键"}]}
+    ]},
+    "want": "anchored", "sources": [21, 22]
+  }
+]
