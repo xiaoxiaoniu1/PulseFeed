@@ -10,6 +10,7 @@ import { NavLink, Outlet } from 'react-router'
 import { useLive } from '../features/live/useLive'
 import { unreadOptions } from '../features/notifications/unread'
 import { Suggestions } from '../features/profile/Suggestions'
+import { useBasket } from '../features/studio/basket'
 import { getSession } from '../lib/api'
 import { Settings } from './Settings'
 import { Toasts } from './ui/Toasts'
@@ -21,8 +22,15 @@ export function Layout() {
   const live = useLive()
   const handle = getSession()?.handle
   const unread = useQuery(unreadOptions).data ?? 0
+  const basketCount = useBasket().items.length
 
-  const link = (to: string, Icon: LucideIcon, label: string, n = 0) => (
+  const link = (
+    to: string,
+    Icon: LucideIcon,
+    label: string,
+    n = 0,
+    badgeLabel = 'unread',
+  ) => (
     <NavLink
       to={to}
       end
@@ -38,7 +46,7 @@ export function Layout() {
             text-xs font-semibold text-on-accent tabular-nums"
         >
           {n > 99 ? '99+' : n}
-          <span className="sr-only"> unread</span>
+          <span className="sr-only"> {badgeLabel}</span>
         </span>
       )}
     </NavLink>
@@ -59,7 +67,7 @@ export function Layout() {
           PulseFeed<span className="text-accent-ink">.</span>
         </p>
         {link('/', House, 'Home')}
-        {link('/studio', PenLine, 'Studio')}
+        {link('/studio', PenLine, 'Studio', basketCount, 'selected')}
         {link('/notifications', Bell, 'Notifications', unread)}
         {link(`/u/${handle}`, User, 'Profile')}
         <Settings

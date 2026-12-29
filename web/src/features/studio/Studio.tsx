@@ -3,16 +3,26 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import { Globe, LockKeyhole, Plus, Sparkles } from 'lucide-react'
+import { Globe, LockKeyhole, Plus, Sparkles, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useBeforeUnload, useBlocker } from 'react-router'
 import { Failed } from '../../components/ui/Notice'
 import { ApiError, getSession, request } from '../../lib/api'
 import { ago } from '../../lib/time'
 import { toast } from '../../lib/toast'
+import { useBasket, type Source } from './basket'
+import { Verification } from './Verification'
 
-type Source = { id: number; handle: string; body: string }
-type Idea = { body: string; reason: string; sources: Source[] }
+type Idea = {
+  body: string
+  reason: string
+  sources: Source[]
+  evidence_status?: 'anchored' | 'sources_only'
+  claims?: {
+    text: string
+    evidence: { source_id: number; quote: string }[]
+  }[]
+}
 type Draft = {
   id: number
   body: string
@@ -176,6 +186,9 @@ export function Studio() {
             )}
           </details>
         )}
+        {!review && body.trim() && left >= 0 && sources.length > 0 && (
+          <Verification body={body} ids={ids} saved={saved} me={me} />
+        )}
         {review && (
           <p className="text-sm text-mute">
             Only your draft text will be published.
@@ -302,6 +315,9 @@ function Inspiration({
 }) {
   const [topic, setTopic] = useState('')
   const [agent, setAgent] = useState(false)
+  const basket = useBasket()
+  const selectedIds = basket.items.map((post) => post.id)
+  const count = selectedIds.length
   const idea = useMutation({
     mutationFn: () =>
       request<Idea>(
@@ -311,18 +327,75 @@ function Inspiration({
           json: {
             topic: topic.trim(),
             mode: agent ? 'agent' : undefined,
+            ...(count > 0 && { source_ids: selectedIds }),
           },
         },
         0,
       ),
   })
   const tooLong = [...topic.trim()].length > 120
+  let disclosure = agent
+    ? 'Asking AI sends your topic to the model. It can search twice and read up to 8 matching public posts by you or people you follow.'
+    : 'Asking AI sends your topic, up to 12 feed posts and 4 of your recent public posts to the model.'
+  if (count > 0) {
+    const posts = `${count} selected public ${count === 1 ? 'post' : 'posts'}`
+    const scope = agent
+      ? 'The Agent starts with your selection and can also search public posts by you or people you follow.'
+      : 'The model will use only your selection as source material.'
+    disclosure = `Asking AI sends your topic and ${posts} to the model. ${scope}`
+  }
   return (
     <section className="space-y-3 border-b border-line p-4 text-sm">
       <h2 className="flex items-center gap-2 font-semibold">
         <Sparkles size={16} className="text-accent-ink" aria-hidden />{' '}
         AI inspiration
       </h2>
+      {count > 0 && (
+        <fieldset
+          disabled={idea.isPending}
+          className="min-w-0 rounded-xl border border-line px-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <h3 className="font-medium">
+              Selected posts for synthesis ({count}/3)
+            </h3>
+            <button
+              className="text-xs text-mute hover:underline"
+              onClick={() => {
+                basket.clear()
+                idea.reset()
+              }}
+            >
+              Clear selected
+            </button>
+          </div>
+          {basket.items.map((post) => (
+            <div
+              key={post.id}
+              className="flex items-start gap-2 border-t border-line py-2"
+            >
+              <div className="min-w-0 flex-1 wrap-anywhere">
+                <p className="text-xs font-medium text-accent-ink">
+                  @{post.handle} #{post.id}
+                </p>
+                <p className="mt-1 line-clamp-2 text-mute">
+                  {post.body}
+                </p>
+              </div>
+              <button
+                aria-label={`Remove post #${post.id}`}
+                className="rounded-full p-1.5 text-mute hover:bg-hover"
+                onClick={() => {
+                  basket.remove(post.id)
+                  idea.reset()
+                }}
+              >
+                <X size={16} aria-hidden />
+              </button>
+            </div>
+          ))}
+        </fieldset>
+      )}
       <label className="flex items-center gap-2">
         <input
           type="checkbox"
@@ -337,10 +410,7 @@ function Inspiration({
         Use Agent search
       </label>
       <p className="text-xs leading-relaxed text-mute">
-        {agent
-          ? 'Asking AI sends your topic to the model. It can search twice and read up to 8 matching public posts by you or people you follow.'
-          : 'Asking AI sends your topic, up to 12 feed posts and 4 of your recent public posts to the model.'}{' '}
-        Your draft stays private.
+        {disclosure} Your draft stays private.
       </p>
       <form
         className="flex gap-2"
@@ -377,6 +447,26 @@ function Inspiration({
         <div className="space-y-3 rounded-xl bg-hover p-4 wrap-anywhere">
           <p className="whitespace-pre-wrap">{idea.data.body}</p>
           <p className="text-mute">{idea.data.reason}</p>
+          {idea.data.claims?.map((claim, i) => (
+            <div key={i} className="space-y-2 rounded-lg bg-paper p-3">
+              <p className="font-medium whitespace-pre-wrap">
+                {claim.text}
+              </p>
+              {claim.evidence.map(({ source_id, quote }, j) => (
+                <blockquote
+                  key={j}
+                  className="border-l-2 border-accent pl-3"
+                >
+                  <span className="text-xs font-medium text-accent-ink">
+                    #{source_id}
+                  </span>{' '}
+                  <mark className="bg-accent/20 text-ink whitespace-pre-wrap">
+                    {quote}
+                  </mark>
+                </blockquote>
+              ))}
+            </div>
+          ))}
           <References sources={idea.data.sources} />
           <button
             className="btn-quiet bg-paper"
