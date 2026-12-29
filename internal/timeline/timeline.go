@@ -17,6 +17,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"github.com/xiaoxiaoniu1/PulseFeed/internal/live"
@@ -28,16 +29,28 @@ const Max = 800
 // ttl is how long a timeline lives. After that, the next read builds a fresh one.
 const ttl = 7 * 24 * time.Hour
 
+type timelineDB interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}
+
 type Store struct {
 	builds                            singleflight.Group
 	Hits, Misses, Rebuilds, Fallbacks atomic.Int64
-	db                                *pgxpool.Pool
+	db                                timelineDB
 	rdb                               *redis.Client
 	big                               int // followers that make an account big: its posts are pulled, not pushed
+	authorBroadcast                   atomic.Bool
 }
 
 func New(db *pgxpool.Pool, rdb *redis.Client, big int) *Store {
 	return &Store{db: db, rdb: rdb, big: big}
+}
+
+// SetAuthorBroadcast enables one live announcement per big-author post.
+func (s *Store) SetAuthorBroadcast(enabled bool) {
+	s.authorBroadcast.Store(enabled)
 }
 
 // key is where a reader's timeline lives in Redis.
@@ -68,8 +81,15 @@ func (s *Store) Push(ctx context.Context, author, post int64) error {
 	if err != nil {
 		return err
 	}
+	big := count >= s.big
+	if big && s.authorBroadcast.Load() {
+		if err := live.PublishAuthorPost(ctx, s.rdb, author, post); err != nil {
+			slog.Warn("failed to broadcast live post", "author", author, "post_id", post, "err", err)
+		}
+		return nil
+	}
 	news := live.Event{Kind: "post", Data: fmt.Appendf(nil, `{"post_id":%d}`, post)}
-	if count >= s.big {
+	if big {
 		return s.notifyFollowers(ctx, author, news)
 	}
 
@@ -210,7 +230,7 @@ func merge(a, b []int64, n int) []int64 {
 // fromFollows is the slow way to a feed, straight from Postgres: the newest posts
 // of every followed account with at least atLeast followers, sorted together.
 func (s *Store) fromFollows(
-	ctx context.Context, db *pgxpool.Pool, user, cursor int64, n, atLeast int,
+	ctx context.Context, db timelineDB, user, cursor int64, n, atLeast int,
 ) ([]int64, error) {
 	rows, _ := db.Query(ctx, `
 		select p.id

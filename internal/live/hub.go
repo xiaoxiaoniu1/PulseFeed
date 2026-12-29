@@ -64,6 +64,22 @@ func (h *Hub) listening(shard int) bool {
 	return h.active[shard] > 0
 }
 
+// OnlineUsers takes a snapshot of user IDs, without holding on to their streams.
+func (h *Hub) OnlineUsers() []int64 {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	users := make([]int64, 0, len(h.streams))
+	for user, open := range h.streams {
+		if len(open) > 0 {
+			users = append(users, user)
+		}
+	}
+	if len(users) == 0 {
+		return nil
+	}
+	return users
+}
+
 // Deliver hands e to every stream of user. It never waits.
 func (h *Hub) Deliver(user int64, e Event) {
 	h.mu.Lock()
