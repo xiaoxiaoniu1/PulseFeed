@@ -109,9 +109,10 @@ type Props = {
   ids: number[]
   saved?: { id: number; version: number }
   me?: string
+  hidden?: boolean
 }
 
-export function Verification({ body, ids, saved, me }: Props) {
+export function Verification({ body, ids, saved, me, hidden }: Props) {
   const [state, setState] = useState<State>({ status: 'unchecked' })
   const controller = useRef<AbortController | null>(null)
   const requestSeq = useRef(0)
@@ -206,6 +207,7 @@ export function Verification({ body, ids, saved, me }: Props) {
     }
   }
 
+  if (hidden) return null
   const checking = state.status === 'checking'
   return (
     <section className="space-y-2 rounded-xl border border-line p-3 text-sm">

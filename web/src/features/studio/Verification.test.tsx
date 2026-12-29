@@ -324,6 +324,15 @@ test('Studio checks the saved draft only on request and keeps the result across 
   fireEvent.click(button('Review post'))
   expect(screen.queryByText('Check evidence')).toBeNull()
   fireEvent.click(button('Back to edit'))
+  expect(screen.getByText('Supported')).toBeTruthy()
+  edit('')
+  expect(screen.queryByText('Check evidence')).toBeNull()
+  edit('Edited after clear')
+  expect(
+    screen.getByText(
+      'Draft edited since last check · Re-check evidence',
+    ),
+  ).toBeTruthy()
   fireEvent.click(screen.getByText('Remove sources'))
   expect(screen.queryByText('Check evidence')).toBeNull()
   expect(fetch.mock.calls.map(([path]) => path)).toEqual([

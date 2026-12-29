@@ -186,8 +186,14 @@ export function Studio() {
             )}
           </details>
         )}
-        {!review && body.trim() && left >= 0 && sources.length > 0 && (
-          <Verification body={body} ids={ids} saved={saved} me={me} />
+        {sources.length > 0 && (
+          <Verification
+            body={body}
+            ids={ids}
+            saved={saved}
+            me={me}
+            hidden={review || !body.trim() || left < 0}
+          />
         )}
         {review && (
           <p className="text-sm text-mute">
