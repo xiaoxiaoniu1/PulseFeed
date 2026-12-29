@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -79,6 +80,9 @@ func run(private string) error {
 		return fmt.Errorf("BIG_ACCOUNT: %w", err)
 	}
 	timelines := timeline.New(pool, rdb, big)
+	if flag := os.Getenv("BIG_LIVE_BROADCAST"); flag == "1" || strings.EqualFold(flag, "true") {
+		timelines.SetAuthorBroadcast(true)
+	}
 	timeout, err := time.ParseDuration(cmp.Or(os.Getenv("JOB_TIMEOUT"), "1m"))
 	if err != nil {
 		return fmt.Errorf("JOB_TIMEOUT: %w", err)

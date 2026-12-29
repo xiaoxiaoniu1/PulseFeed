@@ -130,11 +130,16 @@ func run(private string) error {
 	if err != nil {
 		return err
 	}
+	verifyLimit, err := limiter(rdb, "verify", 2, 4)
+	if err != nil {
+		return err
+	}
 	const away = "1 while this limit is counted in this server's memory, because Redis is away."
 	metrics.Gauge(reg, "pulsefeed_ratelimit_fallback", away, perIP.Away, "limit", "ip")
 	metrics.Gauge(reg, "pulsefeed_ratelimit_fallback", away, perUser.Away, "limit", "user")
 	metrics.Gauge(reg, "pulsefeed_ratelimit_fallback", away, accountLimit.Away, "limit", "account")
 	metrics.Gauge(reg, "pulsefeed_ratelimit_fallback", away, ideaLimit.Away, "limit", "idea")
+	metrics.Gauge(reg, "pulsefeed_ratelimit_fallback", away, verifyLimit.Away, "limit", "verify")
 	byUser := func(r *http.Request) string { return strconv.FormatInt(users.ID(r.Context()), 10) }
 
 	mux := newRouter()
@@ -176,6 +181,7 @@ func run(private string) error {
 	route(mux, "POST", "/drafts/:id/publish", writes(d.Publish))
 	suggestions := ideas.New(pool, os.Getenv("AI_ENDPOINT"), os.Getenv("AI_MODEL"), os.Getenv("AI_API_KEY"))
 	route(mux, "POST", "/ideas", authed(ratelimit.Limit(ideaLimit, byUser, suggestions.Suggest)))
+	route(mux, "POST", "/ideas/verify", authed(ratelimit.Limit(verifyLimit, byUser, suggestions.Verify)))
 	l := likes.New(pool)
 	l.UseOutbox = os.Getenv("RABBITMQ_URL") != ""
 	route(mux, "POST", "/posts/:id/like", writes(l.Like))
@@ -188,6 +194,10 @@ func run(private string) error {
 	route(mux, "GET", "/feed", authed(f.List))
 	hub := live.NewHub()
 	go hub.Subscribe(ctx, rdb)
+	if flag := os.Getenv("BIG_LIVE_BROADCAST"); flag == "1" || strings.EqualFold(flag, "true") {
+		timelines.SetAuthorBroadcast(true)
+		go hub.SubscribeAuthors(ctx, rdb, live.PostgresFollowers(pool))
+	}
 	metrics.Gauge(reg, "pulsefeed_live_streams", "Streams that are open on this server.", hub.Open)
 	metrics.Counter(reg, "pulsefeed_live_dropped_total", "Streams we let go of.", hub.Dropped)
 	lv := &live.Handler{Done: ctx.Done(), Hub: hub, User: users.ID, Missed: n.Since}

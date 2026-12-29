@@ -106,6 +106,11 @@ services:
       IP_BURST: ${IP_BURST:-100}
       USER_BURST: ${USER_BURST:-20}
       USER_PER_MINUTE: ${USER_PER_MINUTE:-60}
+      IDEA_BURST: ${IDEA_BURST:-3}
+      IDEA_PER_MINUTE: ${IDEA_PER_MINUTE:-6}
+      VERIFY_BURST: ${VERIFY_BURST:-2}
+      VERIFY_PER_MINUTE: ${VERIFY_PER_MINUTE:-4}
+      BIG_LIVE_BROADCAST: ${BIG_LIVE_BROADCAST:-}
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
       GIN_MODE: release
       RABBITMQ_URL: amqp://pulsefeed:pulsefeed@rabbitmq:5672/
@@ -135,6 +140,7 @@ services:
       replicas: ${WORKER:-1}
     environment:
       PRIVATE_ADDR: ":9101"
+      BIG_LIVE_BROADCAST: ${BIG_LIVE_BROADCAST:-}
       DATABASE_URL: postgres://pulsefeed:pulsefeed@postgres:5432/pulsefeed?sslmode=disable&connect_timeout=5
       REDIS_URL: redis://redis:6379/0
       RABBITMQ_URL: amqp://pulsefeed:pulsefeed@rabbitmq:5672/
