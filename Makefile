@@ -12,7 +12,7 @@ drill:
 	python3 deploy/drill.py
 
 eval:
-	go test -count=1 -run '^TestEval$$' -v ./internal/ideas
+	go test -count=1 -run '^TestEval(V7)?$$' -v ./internal/ideas
 
 # Disposable tables in separate databases. Never run the lab on the application DB.
 lab:

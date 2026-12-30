@@ -2,7 +2,7 @@
 
 **基于 Go 的高并发社交信息流平台与只读 AI 创作系统**
 
-PulseFeed 提供发布、关注、时间线、点赞和通知服务。用户可在 Studio 根据公开动态生成带来源的建议，编辑私有草稿并确认发布。API 处理同步请求，Worker 负责任务分发、消息投递与数据清理。
+PulseFeed 提供发布、关注、时间线、点赞和通知服务。用户可在 Studio 勾选多条公开动态合成带原文证据锚点的建议，对改后草稿执行无状态证据复核，并按乐观锁版本确认发布。API 处理同步请求，Worker 负责任务分发、消息投递与数据清理。
 
 ## 系统架构
 
@@ -23,11 +23,14 @@ PulseFeed 提供发布、关注、时间线、点赞和通知服务。用户可�
   - 点赞关系、计数增量和通知事件同事务提交。[Worker 中继](internal/outbox)通过 `FOR UPDATE SKIP LOCKED` 每批领取至多 64 条事件，使用 AMQP Pipelined Publisher Confirm 向仲裁队列投递，批量回写确认结果。消费端使用独立连接，依靠事件 UUID、消费回执与[通知唯一约束](internal/notify)保证重投幂等。
   - [`likes.Fold`](internal/likes/likes.go) 分批汇总增量，多个 Worker 按帖子 ID 升序加锁，避免交叉更新死锁。每个 [Worker](cmd/worker) 每 5 分钟分别清理至多 1000 条过期会话和 1000 条已处理超过 7 天的事件。
 - **[SSE 分片投递与长连接](internal/live)**
-  - Redis Pub/Sub 按用户 ID 划分 16 个通道，API 跳过本机没有活跃连接的分片。点赞通知支持 `Last-Event-ID` 补读。
+  - Redis Pub/Sub 按用户 ID 划分 16 个通道，API 跳过本机没有活跃连接的分片。点赞通知支持 `Last-Event-ID` 补读；开启 `BIG_LIVE_BROADCAST=1` 后，大账号新帖提示改为经独立频道 `pulsefeed:live:authors:v1` 单次广播，由各 API 实例在锁外按本机在线用户分批过滤粉丝投递。
   - [Nginx](deploy/nginx.conf) 启用 HTTP/1.1 上游 Keepalive 连接复用，`/live` 和 `/api/live` 独立配置，关闭代理缓冲。
 - **[零写权限 AI 创作 Agent](docs/v5.md)**
   - [创作助手](internal/ideas)支持直接取材和最多两轮 `search_public_posts` 检索。PostgreSQL 在 `lower(body)` 上建立 [`pg_trgm` GIN 三元组索引](db/migrations/0015_posts_search_trgm.up.sql)。
   - 服务端只接受实际候选帖的引用，模型没有保存草稿或发布权限。检索和生成共享 8 秒超时，Agent 按服务商回报的累计用量限制后续调用。
+- **[多帖合成、证据锚点与改稿复核](docs/v7.md)**
+  - Studio 支持从动态流勾选 1 至 3 条公开帖跨帖合成。[生成校验](internal/ideas/anchors.go)要求论断与原文引文均为精确子串，虚构引文或越界引用直接返回 502；[检索调度](internal/ideas/agent.go)折叠重复查询，并对短词与多词查询分流有界匹配，规避 `force_generic_plan` 下的 0 三元组索引扫描。
+  - [`POST /ideas/verify`](internal/ideas/review.go) 按 `SHA-256` 内容哈希对改后正文与所选来源做单次无状态语义复核，区分支持、矛盾、依据不足与主观观点。模型调用前后无锁复核草稿版本，不在数据库事务内发起远程请求。
 - **[全链路追踪与恢复演练](docs/v6.md)**
   - [Gin 路由](cmd/api/router.go)捕获处理器 panic，记录结构化日志与失败 Span，响应尚未提交时返回统一的 500 JSON。Prometheus 按路由模板计数，队列指标复用 2 秒快照。
   - [OpenTelemetry](internal/platform/tracing) 通过 `traceparent` 串联 API、PostgreSQL 任务和 RabbitMQ 消费。`make drill` 验证故障恢复、追踪和异库还原。
@@ -51,8 +54,8 @@ PulseFeed/
 │   ├── likes/               # 点赞事务、增量缓冲与 Outbox 事件写入
 │   ├── outbox/              # RabbitMQ Publisher Confirm 投递与幂等消费
 │   ├── notify/              # 通知持久化与去重
-│   ├── live/                # SSE 实时推送与断线补读流
-│   ├── ideas/               # 只读 AI 选题 Agent、引用校验与离线评测集
+│   ├── live/                # 16 分片 SSE 推送、大账号作者频道广播与断线补读流
+│   ├── ideas/               # 零写权限多帖合成、证据锚点、改稿语义复核与离线评测集
 │   ├── ratelimit/           # Redis 分布式令牌桶限流器
 │   └── platform/            # Postgres/读写副本、Redis、Prometheus 指标与 OTel 追踪封装
 ├── db/
@@ -85,8 +88,8 @@ make ps
 启动后访问 [PulseFeed](http://localhost:18088)。可用 [HTTP 示例](requests/pulsefeed.http) 单独请求 API。
 
 1. 使用账号名与密码（15–128 字符）注册登录，获取 24 小时有效期的 Bearer 会话。
-2. 在 **Home** 发布公开动态或关注其他账号，查看实时流通知与首页 Feed。
-3. 在 **Studio** 创建并编辑草稿。每次保存时 `version` 自动递增，点击 **Review post → Confirm & publish** 发布指定版本。
+2. 在 **Home** 发布公开动态、关注其他账号，或通过 **Add to Studio** 勾选最多 3 条公开帖加入合成篮。
+3. 在 **Studio** 生成建议或编辑草稿，可点击 **Check evidence** 核对改后正文与引用原文的一致性。每次保存时 `version` 自动递增，点击 **Review post → Confirm & publish** 发布指定版本。
 
 本地 Compose 项目名为 `pulsefeed-local`。所有映射端口只监听本机，容器之间仍使用各服务的内部端口。
 
@@ -115,7 +118,7 @@ AI_MODEL=your-model-name
 AI_API_KEY=your-api-key
 ```
 
-未配置模型服务时，`POST /ideas` 返回 `503 Service Unavailable`，不影响手写草稿、发帖、关注与通知等全部核心业务链路。
+未配置模型服务时，`POST /ideas` 与 `POST /ideas/verify` 返回 `503 Service Unavailable`，不影响手写草稿、发帖、关注与通知等全部核心业务链路。
 
 ## 核心接口一览
 
@@ -128,7 +131,8 @@ AI_API_KEY=your-api-key
 | `POST /posts` · `GET /feed` | 直接发布公开动态、游标分页读取混合时间线 Feed |
 | `POST /posts/:id/like` · `DELETE /posts/:id/like` | 幂等点赞与取消点赞，只有新增对他人帖子的点赞才产生通知事件 |
 | `GET /notifications` · `POST /notifications/read` · `GET /live` | 通知游标分页、已读水位推进与支持 `Last-Event-ID` 补读的 SSE 实时流 |
-| `POST /ideas` | 提交选题生成创作建议与来源引用（支持 `direct` 与 `agent` 检索模式） |
+| `POST /ideas` | 提交选题与可选 `source_ids`（1–3 条公开帖）生成建议及原文证据锚点（支持 `direct` 与 `agent` 模式） |
+| `POST /ideas/verify` | 携带显式授权与 `SHA-256` 内容哈希对改后正文做无状态语义证据复核（草稿并发变更返回 `409`） |
 | `POST /drafts` · `GET /drafts` · `GET /drafts/:id` | 创建私有草稿、查询未发布草稿列表及带引用原文的草稿详情 |
 | `PUT /drafts/:id` | 携带预期 `version` 乐观锁更新草稿（版本不匹配返回 `409`） |
 | `POST /drafts/:id/publish` | 锁定并原子发布指定版本草稿（并发或超时重复确认幂等返回同一帖子 ID） |
@@ -140,7 +144,7 @@ AI_API_KEY=your-api-key
 ```sh
 CGO_ENABLED=0 go build ./...
 go vet ./...
-go test -race ./cmd/api ./internal/platform/health
+go test -race ./cmd/api ./internal/platform/health ./internal/ideas ./internal/live ./internal/timeline
 make eval
 
 # 前端首次运行时先在 web 目录执行 npm ci
